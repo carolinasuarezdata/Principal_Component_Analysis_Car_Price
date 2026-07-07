@@ -1,0 +1,993 @@
+---
+title: "Dataset description and Principal Component Analysis: Car Price Dataset."
+output: pdf_document
+---
+
+\begin{center}
+  Paola Carolina Suarez Cerinza \\
+  Master in Statistics for Data Science \\
+  Universidad Carlos III de Madrid \\
+  Multivariate Analysis
+\end{center}
+
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE)
+```
+
+
+For the following project the Car Price Dataset is going to be used to perform the corresponding analysis. 
+Data source : https://www.kaggle.com/datasets/imgowthamg/car-price
+
+We would conclude first a data exploration about the form of the dataset and create two binary variables based on luxury car brands and type of fuel. The following code presents the exploration of the dataset.
+
+```{r, results = "hide", message = FALSE, warning = FALSE}
+#load libraries
+library(corrplot)
+library(ggplot2)
+library(GGally)
+library(tidyr)
+library(dplyr)
+library(tibble)
+library(gridExtra)
+library(pheatmap) 
+library(reshape2)
+library(kableExtra)
+library(tinytex)
+```
+
+
+```{r, results = "hide"}
+#Data directory
+
+setwd("C:\\Users\\cream\\Documents\\MASTER STATISTICS DC UC3M\\Multivariate Analysis\\PROJECTS\\FINAL 1ST PROJECT")
+
+#Call data file
+student <- read.csv("CarPrice_Assignment.csv")
+
+head(student)
+working_sample <- student
+
+```
+
+```{r, results = "hide"}
+#Checking for n/a values
+colSums(is.na(working_sample))
+
+```
+
+```{r, results = "hide"}
+#check for blank spaces 
+colSums(working_sample == "", na.rm = TRUE)
+```
+
+```{r, results = "hide"}
+summary(working_sample)
+```
+
+
+```{r, results = "hide"}
+#delete ID
+working_sample$car_ID <- NULL 
+
+```
+
+
+```{r, results = "hide"}
+# Create a new column with the manufacturer
+working_sample$CarBrand <- sapply(strsplit(as.character(working_sample$CarName), " "), `[`, 1)
+
+# Check unique brands
+unique(working_sample$CarBrand)
+
+#working_sample$CarBrand <- as.factor(working_sample$CarBrand)
+#summary(working_sample$CarBrand)
+
+brand_map <- c(
+  "maxda" = "mazda", 
+  "porcshce" = "porsche", 
+  "toyouta" = "toyota", 
+  "vokswagen" = "volkswagen", 
+  "vw" = "volkswagen",
+  "Nissan" = "nissan"
+)
+
+working_sample$StandardizedCarBrand <- working_sample$CarBrand
+
+
+working_sample$StandardizedCarBrand <- sapply(working_sample$StandardizedCarBrand, function(x) {
+  if (x %in% names(brand_map)) {
+    return(brand_map[x])  # Replace with standardized brand
+  } else {
+    return(x)  # Leave unchanged
+  }
+})
+
+
+# Check unique brands
+unique(working_sample$StandardizedCarBrand)
+
+working_sample$CarBrand <- as.factor(working_sample$CarBrand)
+summary(working_sample$CarBrand)
+
+working_sample$StandardizedCarBrand <- as.factor(working_sample$StandardizedCarBrand)
+summary(working_sample$StandardizedCarBrand)
+
+```
+
+```{r, results = "hide"}
+#Creating binary variable for luxury brands
+
+luxury_brands <- c("audi", "bmw", "jaguar", "mercedes", "porsche", "volvo")
+working_sample$StandardizedCarBrand <- tolower(working_sample$StandardizedCarBrand)
+
+working_sample$LuxuryBrand <- ifelse(working_sample$StandardizedCarBrand %in% luxury_brands, 1, 0)
+
+#as factors
+working_sample$LuxuryBrand <- as.factor(working_sample$LuxuryBrand)
+summary(working_sample$LuxuryBrand)
+
+```
+
+```{r, results = "hide"}
+#Deleting columns
+working_sample$CarBrand <- NULL 
+working_sample$CarName <- NULL 
+
+
+```
+
+
+```{r, results = "hide"}
+#create binary 0-1 columns
+working_sample$Diesel_fuel <- ifelse(working_sample$fueltype == "diesel", 1, 0)
+working_sample$fueltype <- NULL 
+
+#as factors
+working_sample$symboling <- as.factor(working_sample$symboling)
+working_sample$Diesel_fuel <- as.factor(working_sample$Diesel_fuel)
+
+```
+
+
+```{r, results = "hide"}
+#making cilinder numeric 
+working_sample$cylinder_numeric <- recode(working_sample$cylindernumber,
+  "eight" = 8,
+  "five" = 5,
+  "four" = 4,
+  "six" = 6,
+  "three" = 3,
+  "twelve" = 12,
+  "two" = 2
+)
+
+working_sample$cylindernumber <- NULL 
+
+```
+
+
+```{r, results = "hide"}
+#data structure 
+str(working_sample)
+
+#convert characters to factors
+working_sample[sapply(working_sample, is.character)] <- lapply(working_sample[sapply(working_sample, is.character)], as.factor)
+
+#Details of the categories 
+lapply(working_sample[sapply(working_sample, is.factor)], levels)
+```
+# Data Structure
+
+
+The dataset selected for this analysis is called "Car Price", which contains 205 instances describing various characteristics of an automobile. These characteristics include features such as type of fuel, engine location, size of the different components of the car , the brand name and several others that influence in the final selling price. The primary goal of this analysis is to apply Multivariate procedures to characterize the correlation structure of the data set, show how the variables contribute to the grouping patterns and construct an small number of uncorrelated variables that will allows us to explain the characteristics of a car.
+
+After doing data processing and creating binary variables based on luxury brands and type of fuel of a car, the final variables structure, in the data set that is going to be used for this analysis, are the following: 
+
+• Qualitative Variables:
+
+•Nominal variables:
+
+- aspiration: The type of aspiration system used in the car’s engine (std = standard , turbo)
+- carbody: Style of the car (convetible, hardtop, hatchback, sedan, wagon)
+- drivewheel: Type of wheels of the car, responsible for traction and propelling. (4wd = Four-Wheel Drive, fwd =Front-Wheel Drive , rwd = Real-Wheel drive)
+- enginelocation = Possition of the engine within a vehicle's body or chassis (front, rear)
+- enginetype : Describes the design of the engine (dohc = dual overhead cam , dohcv = dual overhead cam with valve, l = inline , ohc = overhead cam, ohcf = overhead cam flat, ohcv = overhead cam with valve, rotor = rotary engine)
+- fuelsystem: Describes the type of fuel delivery system in the vehicle (mpfi = multi-port fuel injection, 2bbl = 2 barrel carburetor, idi = indirect injection, 1bbl = 1 barrel carburetor, spdi = single-point injection, 4bbl = 4 barrel carburetor, mfi = multi-point fuel injection, spfi = sequential port fuel injection )
+- StandardizedCarBrand : Names of the commercial car brands (alfa-romero, audi, bmw, buick, chevrolet, dodge, honda, isuzu, jaguar, mazda, mercury, mitsubishi, nissan, peugeot, plymouth, porshe, renault, saab, subaru, toyota, volkswagen,
+volvo)
+- LuxuryBrand: Indicates if the brand of the car is luxurious in the market (1 = Yes, 0 = No)
+- Diesel_fuel: The type of fuel a car uses (1 = diesel, 0= others)
+- doornumber: Indicates the quantity of doors for the car. (four, two)
+
+• Ordinal variables: 
+
+- symboling: A risk factor assigned to the car (-3 to +3), where higher values indicate more risky cars.
+
+• Quantitative variables:
+
+• Continuous variabes: 
+
+- wheelbase: Indicates the distance between the front and rear axles of the car. (Min: 86.60 , Max: 120.90 Inches)
+- carlength: Total length of the car from front to back. (Min: 141.1 , Max:  208.1 Inches)
+- carwidth: Indicates the total width of the car, measured across the body. (Min: 60.30 , Max: 72.30 Inches)
+- carheight: The height of the car from the ground to the top. (Min: 47.80 , Max: 59.80 Inches)
+- boreratio: The diameter of the engine's cylinders, affecting engine performance (Min : 2.54 , Max : 3.94 inches)
+- stroke: The length of the engine's piston travel, which influences engine efficiency and power. (Min: 2.070 , Max: 4.170 inches)
+- compressionratio: Comparison between the cylinder's volume when the piston is at the bottom and when it's at the top. It's an useful measure for efficiency and power (Min: 7.00 , Max: 23.00)
+- price : The market selling car price in USD. (Min: 5118 , Max: 45400)
+
+• Discrete Variables:
+
+- cylinder_numeric: The number of cylinders in the engine, influencing power and performance (Min: 2.0 , Max: 12.0)
+- curbweight: The weight of the car with all standard equipment but without passengers or cargo (Min: 1488 , Max :4066 lbs)
+- enginesize: The size of the engine. (Min: 61.0 , Max: 326.0 cubic centimeters)
+- horsepower: Indicates the engine's power (Min: 48.00 , Max: 288.00)
+- peakrpm: The maximum revolutions per minute (RPM), indicates engine's performance at high speeds. (Min: 4150 , Max: 6600 RPM).
+- citympg: The fuel efficiency of the car in city driving conditions, measured in miles per gallon (MPG) (Min: 13.00 , Max: 49.00 MPG)
+- highwaympg : The fuel efficiency of the car on highways, measured in miles per gallon (MPG) (Min: 16.00 , Max: 54.00 MPG)
+
+
+```{r, results = "hide"}
+#Summary data to work 
+summary(working_sample)
+
+```
+# Mean Vector and Histograms 
+
+```{r}
+#Mean vector
+numeric_data <- working_sample[sapply(working_sample, is.numeric)]
+mean_vector <- colMeans(numeric_data, na.rm = TRUE)
+mean_vector
+```
+
+```{r}
+# Reshape the numeric data into long format
+numeric_data_long <- gather(numeric_data, key = "Variable", value = "Value")
+
+# Histograms
+ggplot(numeric_data_long, aes(x = Value)) +
+  geom_histogram(bins = 30, color = "black", fill = "lightblue", alpha = 0.7) +  
+  facet_wrap(~ Variable, scales = "free") +  
+  theme_minimal() + 
+  labs(title = "Distribution of Numerical Variables", x = "Value", y = "Frequency")
+
+```
+An initial exploration of the numerical variables in our dataset highlights interesting patterns in the distributions and central tendencies. For example, the bore ratio, which measures the diameter of engine cylinders and influences engine performance, has a mean of 3.32 inches. The histogram shows a bimodal distribution with peaks around 3.3 and 3.6, and some outliers near 2.5. Car dimensions such as height, length, and width generally display distributions close to normal, with mean values of 53.7 inches, 174 inches, and 65.9 inches, respectively, though width shows slight right skewness. Fuel efficiency variables like city MPG have a mean of 25.2, but the histogram reveals three distinct modes, suggesting variability among different car types. Compression ratio is concentrated in lower values, mostly between 5 and 10, with a mean of 10.14, while a few higher values may represent more performance oriented engines.
+
+Other performance related metrics present varied patterns: number of cylinders averages 4.3, with most cars clustered around four cylinders but some outliers on the higher end. Engine size and horsepower both exhibit right skewed distributions, reflecting that most vehicles have moderate engine output, while a few high performance cars have much larger values. Highway MPG is nearly normally distributed around a mean of 30.7, whereas peak RPM shows multiple modes without a clear normal pattern. Wheelbase also displays right skewness, and stroke is roughly normal. Notably, price is extremely right skewed, with a mean of $13,276, indicating that most vehicles are clustered in the lower price range while luxury or high performance cars occupy the upper extremes. These observations provide a foundation for further modelling and analysis, particularly when considering relationships between engine specifications, performance, and pricing.
+
+
+```{r}
+# Convert to matrix
+X <- as.matrix(numeric_data)
+
+#center the matrix
+X_centered <- scale(X, center = TRUE, scale = FALSE)
+```
+
+# Intercorrelations and scatterplot
+
+```{r, fig.width=10 , fig.height=10, out.width="60%", out.height="60%"}
+#correlation heat map
+
+library(corrplot)   
+
+cor_matrix <- cor(X)
+
+corrplot(cor_matrix, method = "color", type = "upper", 
+         addCoef.col = "black",  # show correlation coefficients
+         tl.col = "black", tl.srt = 40, # text label color and rotation
+         diag = FALSE)  # hide diagonal if you want
+
+```
+
+Examining the heat map, intercorrelation measurements, and scatter plots reveals several strong relationships within the dataset. Structural variables such as wheelbase, car length, width,  height, curb weight, engine size, and bore ratio, exhibit high positive correlations with one another. This is expected, as these dimensions jointly capture the physical size of the vehicle; when one measurement increases, the others tend to increase as well. These variables also show strong negative correlations with city MPG and highway MPG, illustrating the intuitive trade off between vehicle size and fuel efficiency. The MPG variables themselves have an almost perfect correlation of 0.97, indicating that city and highway fuel economy move almost identically across the cars. Importantly, price is positively correlated with key size and performance indicators, such as curb weight, engine size, and number of cylinders highlighting that larger, more powerful cars tend to be more expensive. The correlation between price and number of cylinders (0.72) underscores this relationship.
+
+An interesting relationship appears in the correlations between price and the city MPG and higway MPG, that indicates the more expensive the car the less fuel efficiency, this could be related that expensive cars often have big size measurements, more engine power and more cylinders, all of which increase performance but reduces miles per gallon.
+
+```{r, fig.width=15 , fig.height=15}
+#Scatterplot
+
+pairs(X, main = "Scatterplot Matrix")
+```
+
+
+```{r}
+#Interrelationships among variables
+
+intercorrelations <- function(X) {
+  n <- nrow(X)
+  p <- ncol(X)
+  
+  # Cor
+  R <- cor(X, use = "pairwise.complete.obs")
+  
+  # Initialize vector
+  q <- numeric(6)
+  
+  # Eigenvalues of correlation matrix
+  lambda <- eigen(R, symmetric = TRUE)$values
+  
+  # Diagonal of inverse of R
+  rjj <- diag(solve(R))
+  
+  # Compute measures
+  q[1] <- (1 - min(lambda) / max(lambda))^(p + 2)
+  q[2] <- 1 - p / sum(1 / lambda)
+  q[3] <- 1 - sqrt(det(R))
+  q[4] <- (max(lambda) / p)^(3/2)
+  q[5] <- (1 - min(lambda) / p)^5
+  q[6] <- sum((1 - 1 / rjj) / p)
+  
+  return(q)
+}
+
+```
+
+
+```{r}
+
+q <- intercorrelations(X)
+
+#print intercorrelations 
+print("Intercorrelations:")
+print(q)
+```
+Some variables stand out for having weak correlations with the rest of the dataset. Stroke, compression ratio, and peak RPM show low overall association with most other measurements, suggesting that these engine specific properties vary more independently and contribute less to the overall structural pattern captured by the dimensional features. Scatter plots visually confirm many of the strong correlations observed in the heatmap, showing clear linear trends often diagonal clouds of points between highly related variables. We also observe that several correlation coefficients exceed 0.90, indicating significant redundancy within the dataset.
+
+Given this high degree of multicollinearity, it becomes evident that many variables convey overlapping information about vehicle size and performance. To address this redundancy and better understand the underlying structure of the data, we are going to apply multivariate analysis, specifically the construction of Principal Component Analysis (PCA). PCA will help reduce the number of variables while retaining the essential characteristics that differentiate cars in the dataset.
+
+
+# Boxplot to visualize variable's variances 
+
+To properly build our PCA, we first compare the variance of the dataset in two forms, with centered data and standardized data. This step is essential because it helps us determine whether PCA should be based on the covariance matrix or the correlation matrix. When numerical variables have very different scales or variances, for example, price ranging in the tens of thousands while stroke varies only slightly, PCA based on the covariance matrix becomes skewed. In such cases, the first principal components will be dominated by the variables with the largest variances, regardless of their true explanatory power.
+
+
+```{r}
+par(mfrow = c(1,2), mar = c(6,4,4,1))
+
+#BOX PLOT TO THE VARIANCES CENTERED MATRIX
+
+#data to data frame
+
+X_df <- as.data.frame(X_centered) 
+
+boxplot(X_df,
+        main = "Boxplot of Centered Data",
+        ylab = "Centered Values",
+        col = "lightblue",
+        las = 2,
+        cex.axis = 0.6)  
+
+
+#standardize the matrix
+X_std <- scale(X, center = TRUE, scale = TRUE)
+X_df_std <- as.data.frame(X_std) 
+
+#BOX PLOT TO THE THE VARIANCES STANDARDIZE MATRIX
+
+boxplot(X_df_std,
+        main = "Boxplot of Standardize Data",
+        ylab = "Standardize Values",
+        col = "lightblue",
+        las = 2,
+        cex.axis = 0.6)  
+
+
+```
+
+When we examine the boxplot of the centered data, we observe that price is the only variable with a noticeably large spread. This occurs because price is measured on a much larger scale compared to the other numerical variables, which all vary within relatively smaller ranges. As a result, price dominates the overall variance structure when the data is only centered. However, once we construct the boxplot for the standardized data where all variables are transformed to have mean 0 and variance 1, we see that the spread becomes uniform across all variables. This standardization ensures that each variable contributes equally to the PCA, preventing high variance variables like price from overwhelming the analysis.
+
+By standardizing the dataset, we obtain a more balanced variance distribution, which allows the PCA to capture meaningful patterns across all variables rather than being driven by scale differences. This results in a more accurate and interpretable multivariate analysis.
+
+Finally, we decided that standardizing the data and using the correlation matrix is the appropriate approach when variances differ substantially in our dataset, ensuring that all variables play a meaningful role in the principal components.
+
+# Correlation Matrix
+
+```{r, results = "hide"}
+library(knitr)
+
+#Correlation matrix
+R <- cor(X_std)
+R_rounded <- round(R, 2)
+R_rounded
+```
+Recalling, we also calculate the correlation matrix, which will be the basis for constructing the PCA. As discussed earlier in the correlation heatmap, not all relationships between variables are positive, some are negative, indicating an inverse relationship where an increase in one variable corresponds to a decrease in another. A clear example is the negative correlation between price and both city MPG and highway MPG, as well as other relationships we have previously analyzed.
+
+Presenting the full correlation matrix here is useful because it sets the foundation for the upcoming PCA. Since PCA applied on standardized data relies on the correlation matrix, It also helps us anticipate which groups of variables may cluster together in the PCA, based on their observed correlations, such as size and performance variables.
+
+# Principal Component Analysis 
+
+```{r}
+#Bulding the PCA 
+
+pca <- prcomp(X_std, center = FALSE, scale. = FALSE) #WE ALREADY STANDARIZE THE DATA , so that's why we have false in the center and scale arguments
+
+loadings <- pca$rotation   # coefficients for PCs (MATRIX T, eigenvectors)
+scores <- pca$x             # observations in PC space
+lambda <- (pca$sdev)^2      # eigenvalues are the corresponding variances
+
+```
+
+
+```{r}
+loadings_df <- as.data.frame(loadings)
+loadings_df <- round(loadings_df, 4)
+loadings_df
+```
+
+```{r}
+
+par(mfrow = c(1,2), mar = c(6, 4, 2, 2), oma = c(0, 0, 4, 0))
+
+
+xlim <- range(scores[,1]) + c(-0.5, 0.5)
+ylim <- range(scores[,2]) + c(-0.5, 0.5)
+    
+#PLOT FOR THE PRINCIPAL COMPONENT 
+
+#score matrix
+
+scores <- X_std %*% loadings
+
+plot(scores[,1], scores[,2],
+     xlab = "PC1",
+     ylab = "PC2",
+     pch = 19, col = "blue",
+     xlim = xlim, ylim = ylim
+     )
+
+
+#Plot with the number row
+
+plot(scores[,1], scores[,2],
+     xlab = "PC1",
+     ylab = "PC2",
+     pch = 19, col = "lightblue",
+     xlim = xlim, ylim = ylim
+    )
+
+text(scores[,1], scores[,2], labels = 1:nrow(scores), pos = 3, cex = 0.7, col = "red")
+
+mtext("Projection of Observations on First Two Components", outer = TRUE, cex = 1.2)
+
+
+```
+
+```{r, out.width="80%", out.height="80%"}
+
+# How many components we want to plot 
+loadings_subset <- loadings[, 1:2]
+
+# Convert the matrix into a tidy data frame
+loadings_df <- as.data.frame(loadings_subset) %>%
+  rownames_to_column(var = "Variable") %>%
+  gather(key = "PC", value = "Loading", -Variable)
+
+# Plot a bar chart of loadings
+ggplot(loadings_df, aes(x = Variable, y = Loading, fill = PC)) +
+  geom_bar(stat = "identity", position = "dodge") +
+  labs(title = "Loadings of Variables for Principal Components",
+       x = "Variables", 
+       y = "Loading Value") +
+  theme(axis.text.x = element_text(angle = 45, hjust = 1)) + 
+  scale_fill_brewer(palette = "Set1")
+```
+
+```{r}
+#Row 74 and 19 details
+
+t_rows <- working_sample[c(74, 32), ]
+transposed_row <- t(t_rows)
+transposed_row
+```
+
+
+For the first principal component (PC1): Vehicle size and performace: most size related features,such as wheelbase, car length, curb weight, and engine size exhibit strong positive loadings. Additionally, price, horsepower, and number of cylinders also have positive loadings, while fuel efficiency (city and highway MPG) shows negative loadings. This indicates that PC1 primarily captures overall vehicle size and power: larger, heavier, and more powerful cars with higher prices tend to score high on PC1, whereas smaller, fuel efficient cars score low. Therefore, we can interpret PC1 as a measure of vehicle mass and performance, reflecting the general trade off between size, power, and fuel economy.
+
+For the second principal component (PC2): Vehicle compacteness and performace: we will have negative loadings for size related variables such as car height, wheelbase, compression ratio, indicating more compact cars. In contrast, horsepower and peak RPM have positive loadings, highlighting high performance engines. This suggests that PC2 captures a combination of vehicle compactness and engine power, meaning it differentiates cars that are small in size but have strong, powerful engines.
+
+Looking at the PCA plot with PC1 on the x-axis and PC2 on the y-axis, we can examine specific examples to interpret how the components reflect vehicle characteristics. Row 74 has a high PC1 value and a low PC2 value. Inspecting the vehicle, we see it is a large, four door sedan with rear wheel drive, high curb weight, a powerful engine with multiple cylinders, and low fuel efficiency. Its price is also well above average at around $40,000, consistent with PC1 representing overall vehicle size, power, and cost. Since PC2 captures compactness and small high performance engines, Row 74’s low PC2 value aligns with the fact that it is a large car rather than a small, high RPM vehicle. In summary, Row 74 is a large, powerful, expensive luxury sedan, perfectly matching our interpretation of PC1 and PC2.
+
+Conversely, row 32, the car scores low, even negative on PC1 and high on PC2. This indicates that the vehicle is small and lightweight with modest overall performance, consistent with its lower wheelbase, car length, curb weight, engine size, and price $6,855 compared to the mean. At the same time, the high PC2 score suggests that, despite its small size, the car has a relatively strong engine for its compact dimensions, reflected in peak RPM. Overall, row 32 represents a compact, efficient car with good engine performance relative to its size, such as a sporty or small hatchback.
+
+These examples demonstrate that the PCA effectively separates vehicles based on the size power price spectrum (PC1) and the compact high performance dimension (PC2), confirming that the principal components capture meaningful patterns in the dataset.
+
+
+```{r, out.width="80%", out.height="80%"}
+
+#components we want to plot 
+loadings_subset <- loadings[, 3:4]
+
+# Convert the matrix into a tidy data frame
+loadings_df <- as.data.frame(loadings_subset) %>%
+  rownames_to_column(var = "Variable") %>%
+  gather(key = "PC", value = "Loading", -Variable)
+
+# Plot a bar chart of loadings
+ggplot(loadings_df, aes(x = Variable, y = Loading, fill = PC)) +
+  geom_bar(stat = "identity", position = "dodge") +
+  labs(title = "Loadings of Variables for Principal Components",
+       x = "Variables", 
+       y = "Loading Value") +
+  theme(axis.text.x = element_text(angle = 45, hjust = 1)) + 
+  scale_fill_brewer(palette = "Set1")
+```
+
+For the third principal component (PC3): Car height and engine simplicity: there is a strong positive loading for car height and strong negative loadings for stroke, compression ratio, number of cylinders, and engine size. This indicates that PC3 contrasts taller cars with simpler, smaller engines, effectively capturing a relationship between body height and engine simplicity. In other words, cars that are taller tend to have smaller or less complex engines, while lower bodied cars are associated with more complex, larger engines.
+
+For the fourth principal component (PC4): Configuration of the engine and their efficiency trade off: there is a strong negative loading on stroke and positive loadings on the number of cylinders and engine size. This component primarily captures differences in engine configuration, contrasting long stroke engines with engines that have more cylinders and larger displacement. PC4 provides a more technical perspective, distinguishing vehicles based on their engine design, from simpler long stroke setups to more complex multicylinder configurations.
+
+
+# Correlations between X variables and the Y 
+
+```{r}
+# Create a matrix to store the correlations
+correlations <- matrix(0, nrow = ncol(X_std), ncol = ncol(loadings))
+colnames(correlations) <- paste("PC", 1:ncol(loadings))
+rownames(correlations) <- colnames(X_std)
+
+# Calculate the correlation using the formula
+for (i in 1:ncol(X_std)) {
+  for (j in 1:ncol(loadings)) {
+    correlations[i, j] <- (loadings[i, j] / 1) * sqrt(lambda[j])
+  }
+}
+
+# Convert correlations to a data frame for easier viewing
+correlation_table <- as.data.frame(correlations)
+```
+
+
+```{r}
+# heatmap
+pheatmap(correlations, 
+         main = "Correlation variables and PC's", 
+         display_numbers = TRUE, 
+         number_color = "black", 
+         cluster_rows = TRUE,       
+         cluster_cols = TRUE,      
+         color = colorRampPalette(c("red", "blue"))(100))
+```
+
+
+To complement our analysis, we can examine the correlations between the original variables and each principal component (PC), as shown in the correlation table. Blue values indicate correlations close to 1, highlighting variables that are positively associated with each PC. As expected, PC1 shows strong positive correlations with most size and performance related features, including car length, curb weight, engine size, bore ratio, horsepower, and price. Conversely, city MPG and highway MPG are strongly negatively correlated with PC1, reflecting the trade off between vehicle size, power and fuel efficiency.
+
+For PC2, the highest correlations are with car height and compression ratio, reaffirming that this component captures vehicle compactness as well as aspects of engine efficiency like peak RPM. PC3 and PC4 follow the patterns discussed earlier: PC3 contrasts body height versus engine simplicity (negative correlation with stroke and cylinder count), while PC4 primarily reflects engine configuration, showing negative correlation with stroke and positive correlations with cylinder count and engine size.
+
+Interestingly, correlations for PCs beyond PC4 (PC5–PC15) become difficult to interpret, as most of the meaningful variance is already captured in the first four components. This observation confirms that the major patterns in vehicle characteristics size, power, compactness, and engine configuration are primarily represented by the first four PCs. In the next step, we will determine how many components to retain for further analysis using selection techniques.
+
+
+# Methods for discarding components
+
+For this next step in selecting principal components, we will evaluate them from the highest to the lowest eigenvalue and examine the cumulative variance explained. Additionally, we will plot the Kaiser and Jolliffe criteria to guide our decision, providing a clear basis for determining which components to retain. This approach allows us to select components not only based on the data structure but also on how much variance each component explains, ensuring an efficient and meaningful reduction of dimensionality.
+
+```{r}
+#Percentage of variability explained by the k-th principal component
+
+total_variance <- sum(lambda)
+
+lambda_table <- data.frame(
+  PC = paste0("PC", 1:length(lambda)),
+  Eigenvalue = lambda,
+  Variance_Explained = lambda / total_variance, #calculate the percentage variance of each PCA
+  Cumulative_Variance = cumsum(lambda) / total_variance 
+)
+
+lambda_table 
+
+```
+
+```{r, out.width="70%", out.height="70%"}
+# 
+length_lamb <- length(lambda)
+index <- 1:length_lamb
+
+plot(index, lambda,
+     type = "b", 
+     pch = 19,   
+     col = "blue",
+     xlab = "Principal Component Number",
+     ylab = "Eigenvalue",
+     main = "Discarding components Kaiser and Jolliffe Criteria",
+     ylim = c(0, max(lambda) + 1), # 
+     xaxt = "n"  # Suppress default x-axis ticks
+)
+
+
+# line Kaiser criterion , exclude eigenvalues or lambbas that are smaller than 1
+abline(h = 1.0, col = "red", lty = 1, lwd = 2)
+
+
+#Line for Jollifes criterion 
+abline(h = 0.7, col = "red", lty = 2, lwd = 2)
+
+points(index, lambda, pch = 19, col = "blue")
+
+legend("topright",
+       legend = c("Kaiser criterion (lambda = 1)", "Jolliffe criterion (lambda = 0.7)"),
+       col = "red",
+       lty = c(1, 2),
+       lwd = 2,
+       bty = "n")
+
+```
+
+In this section, we analyze methods for selecting the number of principal components to retain. The goal is to capture the maximum variance with the minimum number of components. Looking at the variance explained, we see that PC1 accounts for 52% of the total variance. By PC4, the cumulative variance reaches 83%, indicating that the first four components capture most of the important information in the dataset. This suggests that retaining PC1 through PC4 provides a simplified yet comprehensive representation of the multivariate structure. If we aim for even higher explained variance, approaching 90%, we could include PC5, but this may be less efficient, as additional components contribute diminishing returns.
+
+We also applied Kaiser’s criterion (eigenvalues > 1) and Jolliffe’s criterion (eigenvalues > 0.7) to guide the selection. Both criteria suggest retaining four principal components, consistent with the variance analysis. Including a fifth component would align with Jolliffe’s more lenient threshold but seems less necessary given the relatively small additional variance captured.
+
+Additionally, because we are using the correlation matrix for building our PCA, dimensionality tests cannot be directly applied here. Nevertheless, the variance explained and the Kaiser and Jolliffe criteria provide a solid basis for retaining the first four principal components.
+
+Finally, our analysis reinforces the observations from the correlation metrics between the first four principal components (PC1–PC4) and the original variables. After the fifth component, it becomes more difficult to identify which variables are contributing significant information, as most of the meaningful variance is already captured by the first four PCs. For example, in PC5, the highest correlation is with bore ratio at –0.56, while correlations for the remaining variables are smaller. This pattern continues for higher order components, confirming that PC1 through PC4 capture the most important features of the dataset, with strong relationships to the key size, performance, and engine variables, while additional components contribute progressively less interpretable information.
+
+# Interesting relationships 
+
+
+```{r, fig.width = 10, fig.height = 5}
+par(mfrow = c(1,2))
+
+#color_map <- as.integer(working_sample$Diesel_fuel)
+fuel_factor <- working_sample$Diesel_fuel
+scores <- X_std %*% loadings
+
+par(mar = c(5, 4, 4, 8), xpd = TRUE)
+
+plot(scores[,1], scores[,2],
+     xlab = "PC1",
+     ylab = "PC2",
+     main = "PC1 vs PC2 by Fuel Type",
+     pch = 19, col = fuel_factor)
+
+legend("topright",
+       inset = c(-0.3, 0),
+       legend = levels(fuel_factor),
+       col = seq_along(levels(fuel_factor)),
+       pch = 19,
+       bty = "n")
+
+#Second chart 
+
+legend_d <- working_sample$doornumber
+scores <- X_std %*% loadings
+
+par(mar = c(5, 4, 4, 8), xpd = TRUE)
+
+plot(scores[,1], scores[,2],
+     xlab = "PC1",
+     ylab = "PC2",
+     main = "PC1 vs PC2 by Doors",
+     pch = 19, col = legend_d)
+
+legend("topright",
+       inset = c(-0.3, 0),
+       legend = levels(legend_d),
+       col = seq_along(levels(legend_d)),
+       pch = 19,
+       bty = "n")
+
+
+```
+```{r, fig.width = 10, fig.height = 5}
+par(mfrow = c(1,2))
+
+
+legend_d <- working_sample$symboling
+scores <- X_std %*% loadings
+
+par(mar = c(5, 4, 4, 8), xpd = TRUE)
+
+plot(scores[,1], scores[,2],
+     xlab = "PC1",
+     ylab = "PC2",
+     main = "PC1 vs PC2 by Symboling ",
+     pch = 19, col = legend_d)
+
+legend("topright",
+       inset = c(-0.3, 0),
+       legend = levels(legend_d),
+       col = seq_along(levels(legend_d)),
+       pch = 19,
+       bty = "n")
+
+
+####
+
+legend_d <- working_sample$drivewheel
+scores <- X_std %*% loadings
+
+par(mar = c(5, 4, 4, 8), xpd = TRUE)
+
+plot(scores[,1], scores[,2],
+     xlab = "PC1",
+     ylab = "PC2",
+     main = "PC1 vs PC2 by Drive Wheel",
+     pch = 19, col = legend_d)
+
+legend("topright",
+       inset = c(-0.3, 0),
+       legend = levels(legend_d),
+       col = seq_along(levels(legend_d)),
+       pch = 19,
+       bty = "n")
+
+```
+
+
+```{r, fig.width = 10, fig.height = 5}
+par(mfrow = c(1,2))
+
+legend_d <- working_sample$fuelsystem
+scores <- X_std %*% loadings
+
+par(mar = c(5, 4, 4, 8), xpd = TRUE)
+
+plot(scores[,1], scores[,2],
+     xlab = "PC1",
+     ylab = "PC2",
+     main = "PC1 vs PC2 by Fuel System ",
+     pch = 19, col = legend_d)
+
+legend("topright",
+       inset = c(-0.3, 0),
+       legend = levels(legend_d),
+       col = seq_along(levels(legend_d)),
+       pch = 19,
+       bty = "n")
+
+####
+legend_d <- working_sample$LuxuryBrand
+scores <- X_std %*% loadings
+
+par(mar = c(5, 4, 4, 8), xpd = TRUE)
+
+plot(scores[,1], scores[,2],
+     xlab = "PC1",
+     ylab = "PC2",
+     main = "PC1 vs PC2 by Luxury Brand",
+     pch = 19, col = legend_d)
+
+legend("topright",
+       inset = c(-0.3, 0),
+       legend = levels(legend_d),
+       col = seq_along(levels(legend_d)),
+       pch = 19,
+       bty = "n")
+
+```
+
+Finally, we examined some interesting relationships between the first two principal components, PC1 and PC2, and categorical variables. When plotting the PCs by fuel type, we observe that gasoline vehicles tend to occupy the upper region of PC2, while diesel vehicles cluster toward the lower region. This suggests that gasoline cars have higher values on PC2, which aligns with characteristics such as smaller but higher performance engines or specific efficiency measures captured by PC2.
+
+When comparing number of doors, a pattern also emerges, two door cars are generally located higher on PC2 than four door cars, indicating that smaller, sportier vehicles tend to score higher on the compact high performance dimension.
+
+The distribution along PC1 and PC2 for Symboling types, recall that this variable indicates the risk rating of a car, is more spread out,  showing less clear differentiation. Examining drive wheel configuration, we see that rear wheel drive (rwd) cars tend to have high PC1 values, reflecting larger, heavier, and more powerful vehicles, while front wheel drive (fwd) cars have lower PC1 values.
+
+Finally, looking at fuel system and luxury brand, cars with IDI fuel systems have lower PC2 values, whereas mpfi equipped vehicles score higher on PC2, reflecting differences in engine efficiency and design. Differences among luxury brands are less pronounced, although a few high end models appear in the upper right corner of the PC1–PC2 plot, consistent with high size, power, or performance characteristics. Overall, these observations illustrate how categorical variables relate to the principal components and reinforce the interpretations we established for PC1 and PC2.
+
+
+
+# Correcting the right skewness and rerun the PCA 
+
+As an interesting extension of our analysis, we standardize the data to have a mean of zero and a variance of one as a measure to calculate our PCA, as we initially did not have a balanced variance distribution across the variables. Although standardization rescales the data, it does not change the shape of the underlying distributions. Previously, we observed that several variables were noticeably right skewed, which raises the question of how correcting this skewness might affect the results of our PCA.To explore this, we will focus on the percentage of variance explained by each principal component and on the final relationships reflected in the loadings, to see whether these transformations alter the overall interpretation. The variables that exhibited strong right skewness include car width, compression ratio, cylinder quantity, engine size, highway MPG, horse power, price, and wheelbase. 
+
+Because PCA is sensitive to extreme values and longtailed distributions, these skewed variables can disproportionately influence the early components. To address this, we apply a log transformation to each of these variables and then rerun the PCA. This allows us to assess whether the explained variance becomes more balanced, whether the loadings shift in a meaningful way, and whether the overall structure of the principal components becomes clearer once the variables are closer to a normal distribution. Ultimately, this comparison helps determine whether the original PCA results were driven by skewed variables or whether the core patterns in the data remain consistent after transformation.
+
+
+```{r}
+#log tranformed variables with right sweeness 
+numeric_data_log <- numeric_data
+
+
+vars_to_log <- c("carwidth", "compressionratio", "cylinder_numeric", "enginesize", "highwaympg", "horsepower", "price", "wheelbase")
+
+numeric_data_log[vars_to_log] <- lapply(numeric_data_log[vars_to_log], log)
+
+X_log <- as.matrix(numeric_data_log)
+
+```
+
+```{r}
+#Distribution log data 
+X_df__log <- as.data.frame(X_log) 
+# Reshape the numeric data into long format
+numeric_data_long <- gather(X_df__log, key = "Variable", value = "Value")
+
+# Histograms
+ggplot(numeric_data_long, aes(x = Value)) +
+  geom_histogram(bins = 30, color = "black", fill = "lightblue", alpha = 0.7) +  
+  facet_wrap(~ Variable, scales = "free") +  
+  theme_minimal() + 
+  labs(title = "Distribution of Numerical Variables", x = "Value", y = "Frequency")
+
+```
+After applying the log transformation to the selected variables, we can see that the right skewness has been reduced to some extent. Several variables now display distributions that are noticeably closer to normal, indicating that the transformation was effective in compressing extreme values. However, despite this improvement, some degree of right skewness still remains, suggesting that while the log transformation helps, it does not fully normalize all variables in the dataset.
+
+## PCA with log transform variables 
+
+```{r}
+X_log_std <- scale(X_log, center = TRUE, scale = TRUE)
+pca_log <- prcomp(X_log, center = TRUE, scale. = TRUE)
+
+loadings_log <- pca_log$rotation   # coefficients for PCs
+scores_log <- pca_log$x             # observations in PC space
+lambda_log <- (pca_log$sdev)^2      # eigenvalues
+
+
+loadings_log
+
+```
+
+
+
+```{r}
+#Percentage of variability explained by the k-th principal component
+
+total_variance <- sum(lambda_log)
+
+lambda_table <- data.frame(
+  PC = paste0("PC", 1:length(lambda_log)),
+  Eigenvalue = lambda_log,
+  Variance_Explained = lambda_log / total_variance, #calculate the percentage variance of each PCA
+  Cumulative_Variance = cumsum(lambda_log) / total_variance 
+)
+
+lambda_table 
+
+```
+
+After performing PCA again using the log transformed variables, we observe that the overall structure of the results remains largely unchanged. The right skewness correction produced only slight numerical differences in the eigenvalues and variance explained. For example, the eigenvalue of PC1 increased marginally from 7.83 in the raw standardize data, calculated the PCA with correlation matrix, to 8.02 after the log transformation, and the proportion of variance explained by PC1 rose from 0.522 to 0.534, an improvement, but a very small one. The subsequent components show similarly minimal shifts. Although the log transformation made some variables closer to normally distributed, this adjustment did not substantially alter the dimensional structure of the dataset. Overall, the PCA results for both the raw and log transformed data are nearly identical, indicating that the original skewness in these variables was not strong enough to meaningfully distort the principal component structure.
+
+
+```{r}
+par(mfrow = c(1,2))
+
+#components we want to plot 
+loadings_subset <- loadings[, 1:2]
+
+# Convert the matrix into a tidy data frame
+loadings_df <- as.data.frame(loadings_subset) %>%
+  rownames_to_column(var = "Variable") %>%
+  gather(key = "PC", value = "Loading", -Variable)
+
+# Plot a bar chart of loadings
+p1 <- ggplot(loadings_df, aes(x = Variable, y = Loading, fill = PC)) +
+  geom_bar(stat = "identity", position = "dodge") +
+  labs(title = "Loadings Raw data",
+       x = "Variables", 
+       y = "Loading Value") +
+  theme(axis.text.x = element_text(angle = 45, hjust = 1)) + 
+  scale_fill_brewer(palette = "Set1")
+
+
+#log-data
+
+#components we want to plot 
+loadings_subset2 <- loadings_log[, 1:2]
+
+# Convert the matrix into a tidy data frame
+loadings_df2 <- as.data.frame(loadings_subset2) %>%
+  rownames_to_column(var = "Variable") %>%
+  gather(key = "PC", value = "Loading", -Variable)
+
+# Plot a bar chart of loadings
+p2 <- ggplot(loadings_df2, aes(x = Variable, y = Loading, fill = PC)) +
+  geom_bar(stat = "identity", position = "dodge") +
+  labs(title = "Loadings Log data",
+       x = "Variables", 
+       y = "Loading Value") +
+  theme(axis.text.x = element_text(angle = 45, hjust = 1)) + 
+  scale_fill_brewer(palette = "Set1")
+
+grid.arrange(p1, p2, ncol = 2)
+```
+
+We compare the loadings of the first two principal components between the raw data and the log-transformed data. The comparison shows no major differences, indicating that the relative contributions of the variables to each principal component remain essentially unchanged. As a result, the interpretation of the variables and their influence on the PCA structure is consistent across both datasets. This confirms that, although the log transformation slightly corrected skewness, it does not materially affect the underlying relationships captured by the principal components.
+
+
+# Interesting relationships 
+
+
+```{r, fig.width = 10, fig.height = 5}
+par(mfrow = c(1,2))
+
+#color_map <- as.integer(working_sample$Diesel_fuel)
+fuel_factor <- working_sample$Diesel_fuel
+scores <- X_std %*% loadings
+
+par(mar = c(5, 4, 4, 8), xpd = TRUE)
+
+plot(scores[,1], scores[,2],
+     xlab = "PC1",
+     ylab = "PC2",
+     main = "PC1 vs PC2 by Fuel Type",
+     pch = 19, col = fuel_factor)
+
+legend("topright",
+       inset = c(-0.3, 0),
+       legend = levels(fuel_factor),
+       col = seq_along(levels(fuel_factor)),
+       pch = 19,
+       bty = "n")
+
+#Second chart with log PCA
+
+legend_d <- working_sample$Diesel_fuel
+scores <- X_log_std %*% loadings_log
+
+par(mar = c(5, 4, 4, 8), xpd = TRUE)
+
+plot(scores[,1], scores[,2],
+     xlab = "PC1",
+     ylab = "PC2",
+     main = "PC1 vs PC2 Fuel Type (Log_data)",
+     pch = 19, col = legend_d)
+
+legend("topright",
+       inset = c(-0.3, 0),
+       legend = levels(legend_d),
+       col = seq_along(levels(legend_d)),
+       pch = 19,
+       bty = "n")
+
+
+```
+```{r, fig.width = 10, fig.height = 5}
+par(mfrow = c(1,2))
+
+
+fuel_factor <- working_sample$symboling
+scores <- X_std %*% loadings
+
+par(mar = c(5, 4, 4, 8), xpd = TRUE)
+
+plot(scores[,1], scores[,2],
+     xlab = "PC1",
+     ylab = "PC2",
+     main = "PC1 vs PC2 by Symboling",
+     pch = 19, col = fuel_factor)
+
+legend("topright",
+       inset = c(-0.3, 0),
+       legend = levels(fuel_factor),
+       col = seq_along(levels(fuel_factor)),
+       pch = 19,
+       bty = "n")
+
+#Second chart with log PCA
+
+legend_d <- working_sample$symboling
+scores <- X_log_std %*% loadings_log
+
+par(mar = c(5, 4, 4, 8), xpd = TRUE)
+
+plot(scores[,1], scores[,2],
+     xlab = "PC1",
+     ylab = "PC2",
+     main = "PC1 vs PC2 Symboling (Log_data)",
+     pch = 19, col = legend_d)
+
+legend("topright",
+       inset = c(-0.3, 0),
+       legend = levels(legend_d),
+       col = seq_along(levels(legend_d)),
+       pch = 19,
+       bty = "n")
+
+
+```
+
+Finally, we compared the scores of PC1 and PC2 across different levels of categorical variables to see whether the distribution of observations and potential patterns would change between the raw and log transformed data.
+
+The results show no clear differences between the four plots, consistent with our earlier observations that the PCA structure remains largely unchanged after log transformation. The relative positions of the observations and the relationships between the variables are effectively preserved, indicating that the transformation does not reveal new patterns or alter the interpretation of the data. 
+
+
+# Final conclusions
+
+From the interpretations of the principal components, we found that PC1 primarily represents vehicle size and performance, capturing characteristics such as larger, heavier, more powerful, and more expensive cars, which score high on PC1, while smaller, more fuel efficient cars have low PC1 scores. PC2 appears to reflect vehicle compactness and engine performance, highlighting smaller cars with relatively strong engines. PC3 relates to car height and engine simplicity, differentiating taller vehicles with simpler engines, whereas PC4 captures aspects of engine configuration and efficiency trade-offs, focusing on more technical characteristics of the engine.
+
+Using component selection criteria such as the Kaiser and Jolliffe criterion, we determined that the first four principal components are sufficient, as they together explain approximately 83% of the total variance. This reduces the dimensionality of the dataset from 15 correlated variables to just four components while retaining most of the information.
+
+Finally, we compared the PCA results from the raw standardized data with those obtained after applying a log transformation to correct right skewness in some variables. The comparison showed that the overall PCA structure and interpretations remain largely unchanged, indicating that the conclusions drawn from the analysis are robust to these transformations.
+
