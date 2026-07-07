@@ -1,0 +1,2 @@
+# Principal_Component_Analysis_Car_Price
+Dimensionality reduction performed through Principal Component Analysis.
